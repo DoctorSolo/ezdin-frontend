@@ -41,8 +41,8 @@ Os seguintes desenvolvedores contribuíram para este projeto:
       </a>
     </td>
     <td align="center">
-      <a href="https://github.com/koltee" title="Perfil do Github">
-        <img src="https://github.com/koltee.png" width="100px;" alt="Foto do Eliseu Silva"/><br>
+      <a href="https://github.com/eliseufh" title="Perfil do Github">
+        <img src="https://github.com/eliseufh.png" width="100px;" alt="Foto do Eliseu Silva"/><br>
         <sub>
           <b>Eliseu Silva</b>
         </sub>
