@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://ezdin-backend.onrender.com/api/:path*"
+      "destination": "https://ezdin-backend-aznf.onrender.com/api/:path*"
     },
     {
       "source": "/(.*)",

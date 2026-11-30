@@ -1,8 +1,8 @@
 // Configuração da URL base da API
-const API_BASE_URL =
-  process.env.NODE_ENV === "production"
-    ? "https://ezdin-backend.onrender.com"
-    : "http://localhost:5000";
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL ??
+  (import.meta.env.PROD ? "" : "http://localhost:5000")
+).replace(/\/+$/, "");
 
 class ApiService {
   constructor() {
@@ -26,7 +26,7 @@ class ApiService {
 
       if (!response.ok) {
         throw new Error(
-          data.message || `HTTP error! status: ${response.status}`
+          data.message || `HTTP error! status: ${response.status}`,
         );
       }
 
