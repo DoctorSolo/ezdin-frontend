@@ -1,103 +1,27 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import apiService from '../services/api';
-
-const AuthContext = createContext();
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
-};
-
-export const AuthProvider = ({ children }) => {
+import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import api from '../services/api';
+const AuthContext = createContext(null);
+export function useAuth() { const ctx = useContext(AuthContext); if (!ctx) throw new Error('AuthProvider ausente'); return ctx; }
+export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-
-  // Verificar status de autenticação na inicialização
-  useEffect(() => {
-    checkAuthStatus();
+  const [error, setError] = useState('');
+  const checkAuthStatus = useCallback(async (signal) => {
+    setLoading(true); setError('');
+    try { const data = await api.getUserStatus(signal); if (!signal?.aborted) setUser(data.is_authenticated ? data.user : null); }
+    catch (err) { if (err.name !== 'AbortError' && !signal?.aborted) { setUser(null); setError(err.message); } }
+    finally { if (!signal?.aborted) setLoading(false); }
   }, []);
-
-  const checkAuthStatus = async () => {
-    try {
-      const response = await apiService.getUserStatus();
-      if (response.is_authenticated) {
-        setUser(response.user);
-        setIsAuthenticated(true);
-      } else {
-        setUser(null);
-        setIsAuthenticated(false);
-      }
-    } catch (error) {
-      console.error('Erro ao verificar status de autenticação:', error);
-      setUser(null);
-      setIsAuthenticated(false);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const login = async (credentials) => {
-    try {
-      const response = await apiService.loginUser(credentials);
-      setUser(response.user);
-      setIsAuthenticated(true);
-      return response;
-    } catch (error) {
-      setUser(null);
-      setIsAuthenticated(false);
-      throw error;
-    }
-  };
-
-  const register = async (userData) => {
-    return await apiService.registerUser(userData);
-  };
-
-  const logout = async () => {
-    try {
-      await apiService.logoutUser();
-    } catch (error) {
-      console.error('Erro ao fazer logout:', error);
-    } finally {
-      setUser(null);
-      setIsAuthenticated(false);
-    }
-  };
-
-  const updateProfile = async (profileData) => {
-    const response = await apiService.updateProfile(profileData);
-    setUser(response.user);
-    return response;
-  };
-
-  const updateUserPoints = (newPoints) => {
-    if (user) {
-      setUser(prev => ({
-        ...prev,
-        points: newPoints
-      }));
-    }
-  };
-
-  const value = {
-    user,
-    isAuthenticated,
-    loading,
-    login,
-    register,
-    logout,
-    updateProfile,
-    updateUserPoints,
-    checkAuthStatus,
-  };
-
-  return (
-    <AuthContext.Provider value={value}>
-      {children}
-    </AuthContext.Provider>
-  );
-};
+  useEffect(() => { const controller = new AbortController(); void checkAuthStatus(controller.signal); return () => controller.abort(); }, [checkAuthStatus]);
+  async function login(credentials) {
+    const data = await api.loginUser(credentials);
+    // Confirmar que o navegador realmente persistiu o cookie antes de navegar.
+    const status = await api.getUserStatus();
+    if (!status.is_authenticated || !status.user) throw new Error('Login recebido, mas a sessão não foi mantida. Confira os cookies e o proxy da Vercel.');
+    setUser(status.user); setError(''); return data;
+  }
+  async function logout() { try { await api.logoutUser(); } catch (err) { if (err.status !== 401) throw err; } setUser(null); }
+  async function updateProfile(body) { const data = await api.updateProfile(body); setUser(data.user); return data; }
+  const updateUserPoints = points => setUser(prev => prev ? { ...prev, points } : prev);
+  return <AuthContext.Provider value={{ user, loading, error, isAuthenticated: Boolean(user), login, logout, register: api.registerUser, updateProfile, updateUserPoints, checkAuthStatus }}>{children}</AuthContext.Provider>;
+}

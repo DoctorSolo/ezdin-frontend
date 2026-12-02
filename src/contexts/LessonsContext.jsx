@@ -1,107 +1,45 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import apiService from '../services/api';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import api from '../services/api';
 import { useAuth } from './AuthContext';
-
-const LessonsContext = createContext();
-
-export const useLessons = () => {
-  const context = useContext(LessonsContext);
-  if (!context) {
-    throw new Error('useLessons must be used within a LessonsProvider');
-  }
-  return context;
-};
-
-export const LessonsProvider = ({ children }) => {
+const LessonsContext = createContext(null);
+export function useLessons() { const ctx = useContext(LessonsContext); if (!ctx) throw new Error('LessonsProvider ausente'); return ctx; }
+export function LessonsProvider({ children }) {
+  const { user } = useAuth();
+  const userId = user?.id;
   const [lessons, setLessons] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [userProgress, setUserProgress] = useState(null);
-  const { isAuthenticated } = useAuth();
-
-  // Carregar lições quando o usuário estiver autenticado
+  const active = useRef(null);
+  const loadLessons = useCallback(async () => {
+    active.current?.abort();
+    const controller = new AbortController(); active.current = controller;
+    setLoading(true); setError('');
+    try {
+      const data = await api.getLessons(controller.signal);
+      if (!controller.signal.aborted) setLessons([...data].sort((a,b) => a.order_index - b.order_index));
+    } catch (err) { if (!controller.signal.aborted) setError(err.message); }
+    finally { if (!controller.signal.aborted) setLoading(false); }
+  }, []);
+  const loadUserProgress = useCallback(async (signal) => {
+    try { const result = await api.getUserProgress(signal); if (!signal?.aborted) setUserProgress(result); }
+    catch { if (!signal?.aborted) setUserProgress(null); }
+  }, []);
   useEffect(() => {
-    if (isAuthenticated) {
-      loadLessons();
-      loadUserProgress();
-    } else {
-      setLessons([]);
-      setUserProgress(null);
-      setLoading(false);
+    const controller = new AbortController();
+    setLessons([]); setUserProgress(null); setError('');
+    if (userId != null) { void loadLessons(); void loadUserProgress(controller.signal); }
+    else setLoading(false);
+    return () => { active.current?.abort(); controller.abort(); };
+  }, [userId, loadLessons, loadUserProgress]);
+  async function completeLesson(id, answer) {
+    const result = await api.completeLesson(id, answer);
+    if (result.correct) {
+      setLessons(prev => prev.map(l => l.id === id ? { ...l, is_completed: true, explanation: result.explanation } : l));
+      void loadUserProgress();
     }
-  }, [isAuthenticated]);
-
-  const loadLessons = async () => {
-    try {
-      setLoading(true);
-      const response = await apiService.getLessons();
-      setLessons(response);
-    } catch (error) {
-      console.error('Erro ao carregar lições:', error);
-      setLessons([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadUserProgress = async () => {
-    try {
-      const response = await apiService.getUserProgress();
-      setUserProgress(response);
-    } catch (error) {
-      console.error('Erro ao carregar progresso:', error);
-      setUserProgress(null);
-    }
-  };
-
-  const getLessonById = async (lessonId) => {
-    try {
-      const response = await apiService.getLessonById(lessonId);
-      return response;
-    } catch (error) {
-      console.error('Erro ao carregar lição:', error);
-      throw error;
-    }
-  };
-
-  const completeLesson = async (lessonId, answer) => {
-    try {
-      const response = await apiService.completeLesson(lessonId, answer);
-      // Recarregar progresso após completar lição
-      await loadUserProgress();
-      await loadLessons(); // Atualizar status de conclusão
-      return response;
-    } catch (error) {
-      console.error('Erro ao completar lição:', error);
-      throw error;
-    }
-  };
-
-  const createLesson = async (lessonData) => {
-    try {
-      const response = await apiService.createLesson(lessonData);
-      // Recarregar lições após criar nova
-      await loadLessons();
-      return response;
-    } catch (error) {
-      console.error('Erro ao criar lição:', error);
-      throw error;
-    }
-  };
-
-  const value = {
-    lessons,
-    loading,
-    userProgress,
-    loadLessons,
-    loadUserProgress,
-    getLessonById,
-    completeLesson,
-    createLesson,
-  };
-
-  return (
-    <LessonsContext.Provider value={value}>
-      {children}
-    </LessonsContext.Provider>
-  );
-};
+    return result;
+  }
+  async function createLesson(body) { const result = await api.createLesson(body); await loadLessons(); return result; }
+  return <LessonsContext.Provider value={{ lessons, loading, error, userProgress, loadLessons, loadUserProgress, getLessonById: api.getLessonById, completeLesson, createLesson }}>{children}</LessonsContext.Provider>;
+}

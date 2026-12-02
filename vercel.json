@@ -1,23 +1,9 @@
 {
   "rewrites": [
-    {
-      "source": "/api/:path*",
-      "destination": "https://ezdin-backend-aznf.onrender.com/api/:path*"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+    {"source": "/api/:path*", "destination": "https://ezdin-backend-aznf.onrender.com/api/:path*"},
+    {"source": "/(.*)", "destination": "/index.html"}
   ],
   "headers": [
-    {
-      "source": "/api/:path*",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "private, no-store"
-        }
-      ]
-    }
+    {"source": "/api/:path*", "headers": [{"key": "Cache-Control", "value": "private, no-store"}]}
   ]
 }
